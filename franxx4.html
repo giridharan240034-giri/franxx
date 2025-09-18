@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Home Monitoring</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin:0; display:flex; height:100vh; }
+    /* Sidebar */
+    .sidebar { width:220px; background:#1f2937; color:white; display:flex; flex-direction:column; padding:20px; }
+    .sidebar h2 { margin-bottom:20px; font-size:1.5rem; }
+    .sidebar a { color:#d1d5db; text-decoration:none; margin:10px 0; display:block; padding:8px 10px; border-radius:6px; transition:0.3s; cursor:pointer; }
+    .sidebar a:hover { background:#374151; color:white; }
+
+    /* Main Content */
+    .main { flex:1; background:linear-gradient(to right, #dbeafe, #d1fae5); padding:20px; overflow-y:auto; }
+    h1 { font-size:2rem; margin-bottom:20px; color:#1f2937; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px,1fr)); gap:20px; }
+    .card { background:white; padding:20px; border-radius:15px; box-shadow:0 4px 6px rgba(0,0,0,0.1); transition:0.3s; }
+    .card:hover { box-shadow:0 8px 12px rgba(0,0,0,0.2); }
+    .title { font-size:1.2rem; font-weight:bold; color:#374151; }
+    .status { color:#6b7280; margin:5px 0; }
+    .energy { color:#2563eb; font-weight:bold; }
+    .water { color:#059669; font-weight:bold; }
+    .cost { color:#b45309; font-weight:bold; }
+
+    /* Popup Notification */
+    .notification { position:fixed; top:20px; right:-400px; background:#fee2e2; color:#b91c1c; padding:15px 20px; border-radius:10px; box-shadow:0 4px 6px rgba(0,0,0,0.2); font-weight:bold; transition:right 0.5s ease-in-out; z-index:9999; }
+    .notification.show { right:20px; }
+
+    /* Settings & Reports */
+    .settings, .reports { display:none; }
+    .settings h2, .reports h2 { margin-bottom:15px; }
+    .settings form { background:white; padding:15px; border-radius:10px; margin-bottom:20px; box-shadow:0 2px 4px rgba(0,0,0,0.1); }
+    .settings label { display:block; margin-top:10px; font-weight:bold; }
+    .settings input, .settings select { width:100%; padding:8px; margin-top:5px; border-radius:6px; border:1px solid #ccc; }
+    .settings button { margin-top:15px; padding:8px 12px; border:none; border-radius:6px; background:#2563eb; color:white; cursor:pointer; }
+    .settings button:hover { background:#1d4ed8; }
+    .about { background:white; padding:15px; border-radius:10px; box-shadow:0 2px 4px rgba(0,0,0,0.1); }
+
+    table { width:100%; border-collapse:collapse; margin-bottom:20px; }
+    table, th, td { border:1px solid #ddd; }
+    th, td { padding:8px; text-align:center; }
+    th { background:#f3f4f6; }
+    canvas { background:#fff; border-radius:10px; padding:10px; margin-bottom:20px; }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <h2>SmartHub</h2>
+    <a onclick="showPage('dashboard')">📊 Dashboard</a>
+    <a onclick="showPage('devices')">💡 Devices</a> <!-- Devices option -->
+    <a onclick="showPage('settings')">⚙ Settings</a>
+    <a onclick="showPage('reports')">📈 Reports</a>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main">
+
+    <!-- Dashboard -->
+    <div id="dashboardPage">
+      <h1>🏡 Smart Home Monitoring</h1>
+      <div class="grid" id="appliances"></div>
+    </div>
+
+    <!-- Devices Page -->
+    <div id="devicesPage" class="settings" style="display:none;">
+      <h2>💡 Devices</h2>
+      <table id="devicesTable">
+        <thead>
+          <tr>
+            <th>Appliance</th>
+            <th>Energy Limit (W)</th>
+            <th>Water Limit (L)</th>
+            <th>Unit Cost (₹/kWh)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- Settings -->
+    <div id="settingsPage" class="settings">
+      <h2>⚙ Settings</h2>
+
+      <!-- Cost Form -->
+      <form id="costForm">
+        <h3>Set Electricity Cost per Appliance</h3>
+        <label for="applianceCost">Select Appliance</label>
+        <select id="applianceCost"></select>
+        <label for="unitCost">Cost per Unit (₹/kWh)</label>
+        <input type="number" id="unitCost" value="7" required />
+        <button type="submit">Update Cost</button>
+      </form>
+
+      <!-- Limit Form -->
+      <form id="limitForm">
+        <h3>Update Appliance Limits</h3>
+        <label for="applianceName">Select Appliance</label>
+        <select id="applianceName"></select>
+        <label for="energyLimit">Energy Limit (W)</label>
+        <input type="number" id="energyLimit" required />
+        <label for="waterLimit">Water Limit (L) (optional)</label>
+        <input type="number" id="waterLimit" />
+        <button type="submit">Update Limits</button>
+      </form>
+
+      <!-- Add Appliance Form -->
+      <form id="addForm">
+        <h3>Add New Appliance</h3>
+        <label for="newName">Appliance Name</label>
+        <input type="text" id="newName" required />
+        <label for="newEnergy">Energy Limit (W)</label>
+        <input type="number" id="newEnergy" required />
+        <label for="newWater">Water Limit (L) (optional)</label>
+        <input type="number" id="newWater" />
+        <button type="submit">Add Appliance</button>
+      </form>
+
+      <div class="about">
+        <h3>ℹ About SmartHub</h3>
+        <p>SmartHub is an intelligent IoT-based platform for monitoring and optimizing energy and water usage in households. It helps you track real-time appliance performance, set custom limits, and get instant alerts to save resources and reduce costs.</p>
+      </div>
+    </div>
+
+    <!-- Reports -->
+    <div id="reportsPage" class="reports">
+      <h2>📈 Reports</h2>
+      <table id="reportTable">
+        <thead>
+          <tr>
+            <th>Appliance</th>
+            <th>Date</th>
+            <th>Duration (min)</th>
+            <th>Energy (W)</th>
+            <th>Water (L)</th>
+            <th>Cost (₹)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <canvas id="energyChart" height="150"></canvas>
+      <canvas id="waterChart" height="150"></canvas>
+    </div>
+
+  </div>
+
+  <!-- Popup Notification -->
+  <div id="notification" class="notification"></div>
+
+  <script>
+    let appliancesList = [
+      { id: 1, name: "Refrigerator", energyLimit: 150, waterLimit: null, energyRange: [80, 200], unitCost: 7 },
+      { id: 2, name: "Washing Machine", energyLimit: 2500, waterLimit: 60, energyRange: [300, 2500], waterRange: [40, 60], unitCost: 7 },
+      { id: 3, name: "Dishwasher", energyLimit: 2200, waterLimit: 15, energyRange: [1000, 2200], waterRange: [10, 15], unitCost: 7 },
+      { id: 4, name: "Microwave", energyLimit: 1200, waterLimit: null, energyRange: [600, 1200], unitCost: 7 },
+      { id: 5, name: "Air Cooler", energyLimit: 250, waterLimit: 15, energyRange: [100, 300], waterRange: [10, 20], unitCost: 7 }
+    ];
+
+    let reports = [];
+    let energyChart, waterChart;
+
+    function generateData() {
+      return appliancesList.map(a => ({
+        ...a,
+        energy: (Math.random()*(a.energyRange[1]-a.energyRange[0])+a.energyRange[0]).toFixed(0),
+        water: a.waterRange ? (Math.random()*(a.waterRange[1]-a.waterRange[0])+a.waterRange[0]).toFixed(1) : null,
+        status: Math.random()>0.3?"Running":"Idle"
+      }));
+    }
+
+    function showNotification(message) {
+      const notification = document.getElementById("notification");
+      notification.textContent = message;
+      notification.classList.add("show");
+      setTimeout(()=>notification.classList.remove("show"), 3000);
+    }
+
+    function renderAppliances(data){
+      const container = document.getElementById("appliances");
+      container.innerHTML="";
+      let alerts=[];
+
+      data.forEach(a=>{
+        const kWh = (a.energy/1000).toFixed(2);
+        const cost = (kWh*a.unitCost).toFixed(2);
+
+        const card = document.createElement("div");
+        card.className="card";
+        card.innerHTML=`
+          <div class="title">${a.name}</div>
+          <div class="status">Status: ${a.status}</div>
+          <div class="energy">⚡ Power: ${a.energy} W (Limit: ${a.energyLimit} W)</div>
+          ${a.water!==null?<div class="water">💧 Water: ${a.water} L (Limit: ${a.waterLimit} L)</div>:""}
+          <div class="cost">💰 Est. Cost: ₹${cost}</div>
+        `;
+        container.appendChild(card);
+
+        if(parseFloat(a.energy)>a.energyLimit) alerts.push(${a.name}: High Power (${a.energy} W));
+        if(a.water!==null && parseFloat(a.water)>a.waterLimit) alerts.push(${a.name}: High Water (${a.water} L));
+
+        if(parseFloat(a.energy)>a.energyLimit || (a.water!==null && parseFloat(a.water)>a.waterLimit)){
+          reports.push({
+            name:a.name,
+            date:new Date().toLocaleString(),
+            duration:Math.floor(Math.random()*60)+1,
+            energy:a.energy,
+            water:a.water||0,
+            cost:cost
+          });
+          updateReports();
+        }
+      });
+
+      if(alerts.length>0) showNotification("⚠ Alert: "+alerts.join(" | "));
+    }
+
+    function updateReports(){
+      const tbody = document.querySelector("#reportTable tbody");
+      tbody.innerHTML="";
+      reports.forEach(r=>{
+        tbody.innerHTML+=`<tr>
+          <td>${r.name}</td><td>${r.date}</td><td>${r.duration}</td><td>${r.energy}</td><td>${r.water}</td><td>${r.cost}</td>
+        </tr>`;
+      });
+      updateCharts();
+    }
+
+    function updateCharts(){
+      const labels = reports.map(r=>r.name+" ("+r.date.split(",")[0]+")");
+      const energyData = reports.map(r=>r.energy);
+      const waterData = reports.map(r=>r.water);
+
+      if(energyChart) energyChart.destroy();
+      if(waterChart) waterChart.destroy();
+
+      energyChart = new Chart(document.getElementById("energyChart"),{
+        type:"line",
+        data:{labels,datasets:[{label:"Energy (W)",data:energyData,borderColor:"blue",fill:false}]}
+      });
+
+      waterChart = new Chart(document.getElementById("waterChart"),{
+        type:"line",
+        data:{labels,datasets:[{label:"Water (L)",data:waterData,borderColor:"green",fill:false}]}
+      });
+    }
+
+    function updateApplianceSelect(){
+      const select1=document.getElementById("applianceName");
+      const select2=document.getElementById("applianceCost");
+      select1.innerHTML=""; select2.innerHTML="";
+      appliancesList.forEach(a=>{
+        let opt1=document.createElement("option");
+        opt1.value=a.id; opt1.textContent=a.name; select1.appendChild(opt1);
+        let opt2=document.createElement("option");
+        opt2.value=a.id; opt2.textContent=a.name; select2.appendChild(opt2);
+      });
+    }
+
+    // Show selected page
+    function showPage(page){
+      document.getElementById("dashboardPage").style.display = page==="dashboard"?"block":"none";
+      document.getElementById("devicesPage").style.display = page==="devices"?"block":"none";
+      document.getElementById("settingsPage").style.display = page==="settings"?"block":"none";
+      document.getElementById("reportsPage").style.display = page==="reports"?"block":"none";
+
+      if(page==="devices") renderDevicesTable();
+    }
+
+    // Render Devices table
+    function renderDevicesTable(){
+      const tbody = document.querySelector("#devicesTable tbody");
+      tbody.innerHTML = "";
+      appliancesList.forEach(a=>{
+        tbody.innerHTML += `<tr>
+          <td>${a.name}</td>
+          <td>${a.energyLimit}</td>
+          <td>${a.waterLimit!==null?a.waterLimit:"-"}</td>
+          <td>${a.unitCost}</td>
+        </tr>`;
+      });
+    }
+
+    // Form Handlers
+    document.getElementById("limitForm").addEventListener("submit",e=>{
+      e.preventDefault();
+      const id=parseInt(document.getElementById("applianceName").value);
+      const energyLimit=parseInt(document.getElementById("energyLimit").value);
+      const waterLimit=document.getElementById("waterLimit").value?parseInt(document.getElementById("waterLimit").value):null;
+      const appliance=appliancesList.find(a=>a.id===id);
+      if(appliance){ appliance.energyLimit=energyLimit; appliance.waterLimit=waterLimit; showNotification(${appliance.name} limits updated ✅); }
+    });
+
+    document.getElementById("addForm").addEventListener("submit",e=>{
+      e.preventDefault();
+      const name=document.getElementById("newName").value;
+      const energyLimit=parseInt(document.getElementById("newEnergy").value);
+      const waterLimit=document.getElementById("newWater").value?parseInt(document.getElementById("newWater").value):null;
+      appliancesList.push({id:appliancesList.length+1,name,energyLimit,waterLimit,energyRange:[energyLimit/2,energyLimit*1.2],waterRange:waterLimit?[waterLimit/2,waterLimit*1.2]:null,unitCost:7});
+      updateApplianceSelect(); showNotification(${name} added ✅); e.target.reset();
+    });
+
+    document.getElementById("costForm").addEventListener("submit",e=>{
+      e.preventDefault();
+      const id=parseInt(document.getElementById("applianceCost").value);
+      const cost=parseFloat(document.getElementById("unitCost").value);
+      const appliance=appliancesList.find(a=>a.id===id);
+      if(appliance){ appliance.unitCost=cost; showNotification(${appliance.name} cost updated to ₹${cost}/kWh ✅); }
+    });
+
+    // Init
+    updateApplianceSelect();
+    renderAppliances(generateData());
+    setInterval(()=>renderAppliances(generateData()),4000);
+  </script>
+</body>
+</html>
